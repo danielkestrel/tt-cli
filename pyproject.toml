@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tt-cli"
+version = "0.1.0"
+description = "A lightweight, privacy-focused CLI tool for tracking your daily work activity"
+readme = "README.md"
+license = {text = "MIT"}
+authors = [
+    {name = "Daniel Kestrel"}
+]
+keywords = ["time-tracking", "cli", "productivity", "privacy"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.6",
+    "Programming Language :: Python :: 3.7",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Office/Business :: Scheduling",
+    "Topic :: Utilities",
+]
+requires-python = ">=3.6"
+dependencies = []
+
+[project.scripts]
+tt = "timetracker:main"
+
+[project.urls]
+Homepage = "https://github.com/danielkestrel/tt-cli"
+Repository = "https://github.com/danielkestrel/tt-cli"
+Issues = "https://github.com/danielkestrel/tt-cli/issues"
