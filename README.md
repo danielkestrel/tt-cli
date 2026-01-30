@@ -41,12 +41,21 @@ Convenient command to `add → commit → push` your log file.
     cd tt-cli
     ```
 
-2.  Install locally:
+4.  **Install via `pipx` (Recommended):**
     ```bash
+    pipx install .
+    ```
+    *This avoids "externally-managed-environment" errors on modern systems.*
+
+5.  **Or, install in a virtual environment:**
+    ```bash
+    python3 -m venv venv
+    source venv/bin/activate
     pip install .
     ```
 
 Now you can use the `tt` command anywhere!
+(If using venv, remember to `source venv/bin/activate` first).
 
 ### Manual Usage (No Install)
 
@@ -73,10 +82,21 @@ Example:
 tt start dev "working on CLI features"
 ```
 
+Pause tracking:
+```bash
+tt pause
+```
+
+Resume tracking:
+```bash
+tt resume
+```
+
 Stop and save:
 ```bash
 tt stop
 ```
+*Note: If you paused during the session, the "Start Time" in the log will be adjusted forward to reflect your actual active duration.*
 
 Cancel without saving:
 ```bash
