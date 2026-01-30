@@ -6,6 +6,8 @@ A lightweight, privacy-focused CLI tool for tracking your daily work activity.
 Usage:
     tt start <category> <description>  # Start timer
     tt stop                            # Stop timer & log
+    tt pause                           # Pause timer
+    tt resume                          # Resume timer
     tt cancel                          # Cancel current timer
     tt status                          # Check current timer
     tt log                             # Manual entry mode
@@ -269,6 +271,11 @@ def confirm_action(prompt):
 # COMMAND: START TIMER
 # ============================================================================
 
+
+# ============================================================================
+# COMMAND: START TIMER
+# ============================================================================
+
 def cmd_start(args):
     """Start a new timer."""
     if len(args) < 2:
@@ -292,7 +299,9 @@ def cmd_start(args):
         'date': get_current_date(),
         'start_time': get_current_time(),
         'category': category,
-        'description': description
+        'description': description,
+        'status': 'running',
+        'accumulated_minutes': 0
     }
 
     save_timer_state(timer_state)
@@ -317,17 +326,42 @@ def cmd_stop(args):
         return
 
     end_time = get_current_time()
-
+    
     # Calculate duration
-    hours, minutes = calculate_duration(current_timer['start_time'], end_time)
+    active_minutes = 0
+    
+    # Add banked time
+    accumulated = current_timer.get('accumulated_minutes', 0)
+    active_minutes += accumulated
+    
+    # Add current session time if running
+    if current_timer.get('status') != 'paused':
+        current_hrs, current_mins = calculate_duration(current_timer['start_time'], end_time)
+        active_minutes += (current_hrs * 60) + current_mins
+    
+    # Calculate artificial start time to match duration
+    # This ensures log file duration strictly matches active work time
+    end_dt = datetime.strptime(end_time, "%H:%M")
+    start_dt = end_dt - timedelta(minutes=active_minutes)
+    
+    # Handle day wrap for start time calculation if needed
+    # (Simplified: assumes same day for display, but duration is what matters)
+    adjusted_start_time = start_dt.strftime("%H:%M")
+    
+    # For display/logging
+    hours = active_minutes // 60
+    minutes = active_minutes % 60
 
     # Format entry
-    entry = (f"{current_timer['date']} {current_timer['start_time']} {end_time}  "
+    original_date = current_timer['date']
+    entry = (f"{original_date} {adjusted_start_time} {end_time}  "
              f"{current_timer['category']}  {current_timer['description']}")
 
     # Preview
     print("\n" + "─" * 60)
     print("⏱️  TIMER STOPPED")
+    if accumulated > 0:
+        print(f"    (Includes {accumulated}m from previous sessions)")
     print("─" * 60)
     print(entry)
     print(f"Duration: {format_duration(hours, minutes)}")
@@ -344,6 +378,63 @@ def cmd_stop(args):
 
 
 # ============================================================================
+# COMMAND: PAUSE TIMER
+# ============================================================================
+
+def cmd_pause(args):
+    """Pause the current timer."""
+    current_timer = load_timer_state()
+    
+    if not current_timer:
+        print("❌ No timer running.")
+        return
+        
+    if current_timer.get('status') == 'paused':
+        print("⚠️  Timer is already paused.")
+        return
+        
+    # Calculate current session duration
+    current_time = get_current_time()
+    hrs, mins = calculate_duration(current_timer['start_time'], current_time)
+    session_minutes = (hrs * 60) + mins
+    
+    # Update state
+    current_timer['accumulated_minutes'] = current_timer.get('accumulated_minutes', 0) + session_minutes
+    current_timer['status'] = 'paused'
+    
+    save_timer_state(current_timer)
+    
+    print("⏸️  Timer paused")
+    print(f"    Banked time: {format_duration(0, current_timer['accumulated_minutes'])}")
+
+
+# ============================================================================
+# COMMAND: RESUME TIMER
+# ============================================================================
+
+def cmd_resume(args):
+    """Resume a paused timer."""
+    current_timer = load_timer_state()
+    
+    if not current_timer:
+        print("❌ No timer found.")
+        return
+        
+    if current_timer.get('status') != 'paused':
+        print("⚠️  Timer is not paused.")
+        return
+        
+    # Update state
+    current_timer['start_time'] = get_current_time()
+    current_timer['status'] = 'running'
+    
+    save_timer_state(current_timer)
+    
+    print("▶️  Timer resumed")
+    print(f"    Started at: {current_timer['start_time']}")
+
+
+# ============================================================================
 # COMMAND: CANCEL TIMER
 # ============================================================================
 
@@ -357,7 +448,12 @@ def cmd_cancel(args):
 
     print(f"\n⚠️  Current timer:")
     print(f"    {current_timer['category'].strip()} - {current_timer['description']}")
-    print(f"    Started: {current_timer['start_time']}")
+    
+    if current_timer.get('status') == 'paused':
+        banked = current_timer.get('accumulated_minutes', 0)
+        print(f"    Status: PAUSED (Banked: {banked}m)")
+    else:
+        print(f"    Started: {current_timer['start_time']}")
 
     if confirm_action("\nDiscard this timer?"):
         delete_timer_state()
@@ -379,16 +475,35 @@ def cmd_status(args):
         print("💡 Use 'start <category> <description>' to begin tracking")
         return
 
-    current_time = get_current_time()
-    hours, minutes = calculate_duration(current_timer['start_time'], current_time)
+    # Calculate totals
+    accumulated = current_timer.get('accumulated_minutes', 0)
+    current_session = 0
+    
+    is_paused = current_timer.get('status') == 'paused'
+    
+    if not is_paused:
+        current_time = get_current_time()
+        hrs, mins = calculate_duration(current_timer['start_time'], current_time)
+        current_session = (hrs * 60) + mins
+        
+    total_minutes = accumulated + current_session
+    hours = total_minutes // 60
+    minutes = total_minutes % 60
 
     print("\n" + "═" * 60)
-    print("⏱️  CURRENTLY TRACKING")
+    if is_paused:
+        print("⏸️  CURRENTLY PAUSED")
+    else:
+        print("⏱️  CURRENTLY TRACKING")
     print("═" * 60)
     print(f"Category:     {current_timer['category'].strip()}")
     print(f"Task:         {current_timer['description']}")
-    print(f"Started:      {current_timer['start_time']}")
-    print(f"Duration:     {format_duration(hours, minutes)}")
+    if is_paused:
+        print(f"Status:       PAUSED")
+    else:
+        print(f"Current seg:  {current_timer['start_time']} (running)")
+    
+    print(f"Total time:   {format_duration(hours, minutes)}")
     print("═" * 60)
 
 
@@ -640,6 +755,8 @@ def cmd_help(args):
 LIVE TIMER MODE:
   start <category> <description>  Start tracking time
   stop                            Stop timer and save entry
+  pause                           Pause timer
+  resume                          Resume timer
   cancel                          Discard current timer
   status                          Check current timer
 
@@ -688,6 +805,8 @@ def main():
     commands = {
         'start': cmd_start,
         'stop': cmd_stop,
+        'pause': cmd_pause,
+        'resume': cmd_resume,
         'cancel': cmd_cancel,
         'status': cmd_status,
         'log': cmd_log,
