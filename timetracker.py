@@ -49,6 +49,80 @@ def get_current_year():
     return datetime.now().strftime("%Y")
 
 
+_WEEKDAY_NAMES = {
+    'mon': 0, 'monday': 0,
+    'tue': 1, 'tuesday': 1,
+    'wed': 2, 'wednesday': 2,
+    'thu': 3, 'thursday': 3,
+    'fri': 4, 'friday': 4,
+    'sat': 5, 'saturday': 5,
+    'sun': 6, 'sunday': 6,
+}
+
+
+def parse_date_input(raw):
+    """Resolve shorthand date strings to YYYY-MM-DD.
+
+    Supported shortcuts:
+      (empty)          → today
+      y / yesterday    → yesterday
+      -1, -2, ...      → N days ago
+      mon/tue/... (full or 3-letter) → most recent past occurrence of that weekday
+      5  /  05         → 5th of the current month
+      YYYY-MM-DD       → used as-is
+    """
+    raw = raw.strip()
+    today = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+
+    if not raw:
+        return today.strftime("%Y-%m-%d")
+
+    lower = raw.lower()
+
+    # 'y' or 'yesterday'
+    if lower in ('y', 'yesterday'):
+        return (today - timedelta(days=1)).strftime("%Y-%m-%d")
+
+    # Negative offset: -1, -2, ...
+    if lower.startswith('-') and lower[1:].isdigit():
+        days_back = int(lower[1:])
+        return (today - timedelta(days=days_back)).strftime("%Y-%m-%d")
+
+    # Weekday name: mon, tue, monday, ...
+    if lower in _WEEKDAY_NAMES:
+        target_wd = _WEEKDAY_NAMES[lower]
+        current_wd = today.weekday()
+        days_back = (current_wd - target_wd) % 7
+        if days_back == 0:
+            days_back = 7  # Same weekday → go back a full week
+        return (today - timedelta(days=days_back)).strftime("%Y-%m-%d")
+
+    # Day-of-month shorthand: 1-31 (or zero-padded)
+    if raw.isdigit() and 1 <= int(raw) <= 31:
+        day = int(raw)
+        try:
+            candidate = today.replace(day=day)
+            # If the day is in the future, go back a month
+            if candidate > today:
+                if candidate.month == 1:
+                    candidate = candidate.replace(year=candidate.year - 1, month=12)
+                else:
+                    candidate = candidate.replace(month=candidate.month - 1)
+            return candidate.strftime("%Y-%m-%d")
+        except ValueError:
+            pass  # Invalid day for month; fall through to literal parse
+
+    # Full date literal
+    try:
+        parsed = datetime.strptime(raw, "%Y-%m-%d")
+        return parsed.strftime("%Y-%m-%d")
+    except ValueError:
+        pass
+
+    print(f"⚠️  Could not parse '{raw}' as a date — using today.")
+    return today.strftime("%Y-%m-%d")
+
+
 def get_week_date_range(reference_date=None):
     """Return (start_date, end_date) for the week containing reference_date.
     Week starts on Monday."""
@@ -532,50 +606,56 @@ def cmd_log(args):
 
     while True:
         print("\n" + "─" * 60)
-        print("NEW ENTRY")
+        print("NEW ENTRY  (Ctrl+C to quit)")
         print("─" * 60)
 
-        # Date
-        date_input = input(f"Date (YYYY-MM-DD, default: {get_current_date()}): ").strip()
-        date = date_input if date_input else get_current_date()
+        try:
+            # Date
+            print("  Date shortcuts: y=yesterday  -1/-2=N days ago  mon/tue/…=last weekday  5=5th of month")
+            date_input = input(f"Date (default: {get_current_date()}): ").strip()
+            date = parse_date_input(date_input)
 
-        # Times
-        start_time = input(f"Start time (HH:MM, default: {get_current_time()}): ").strip()
-        if not start_time:
-            start_time = get_current_time()
+            # Times
+            start_time = input(f"Start time (HH:MM, default: {get_current_time()}): ").strip()
+            if not start_time:
+                start_time = get_current_time()
 
-        end_time = input("End time (HH:MM): ").strip()
-        if not end_time:
-            print("❌ End time required")
-            continue
+            end_time = input("End time (HH:MM): ").strip()
+            if not end_time:
+                print("❌ End time required")
+                continue
 
-        # Category
-        print("\nCommon: dev, misc, learn, meet, break")
-        category = input("Category: ").strip().lower().ljust(5)[:5]
+            # Category
+            print("\nCommon: dev, misc, learn, meet, break")
+            category = input("Category: ").strip().lower().ljust(5)[:5]
 
-        # Description
-        description = input("Description: ").strip()
+            # Description
+            description = input("Description: ").strip()
 
-        # Calculate duration
-        hours, minutes = calculate_duration(start_time, end_time)
+            # Calculate duration
+            hours, minutes = calculate_duration(start_time, end_time)
 
-        # Format entry
-        entry = f"{date} {start_time} {end_time}  {category}  {description}"
+            # Format entry
+            entry = f"{date} {start_time} {end_time}  {category}  {description}"
 
-        # Preview
-        print("\n─" * 60)
-        print("PREVIEW:")
-        print(entry)
-        print(f"Duration: {format_duration(hours, minutes)}")
-        print("─" * 60)
+            # Preview
+            print("\n─" * 60)
+            print("PREVIEW:")
+            print(entry)
+            print(f"Duration: {format_duration(hours, minutes)}")
+            print("─" * 60)
 
-        if confirm_action("Save this entry?"):
-            write_entry_to_file(entry, filename)
-            print(f"✅ Entry saved to {filename}")
-        else:
-            print("❌ Entry discarded")
+            if confirm_action("Save this entry?"):
+                write_entry_to_file(entry, filename)
+                print(f"✅ Entry saved to {filename}")
+            else:
+                print("❌ Entry discarded")
 
-        if not confirm_action("\nAdd another entry?"):
+            if not confirm_action("\nAdd another entry?"):
+                break
+
+        except KeyboardInterrupt:
+            print("\n\n👋 Exiting log mode.")
             break
 
 
@@ -825,4 +905,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\n\n👋 Bye!")
