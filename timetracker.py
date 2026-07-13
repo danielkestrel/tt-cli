@@ -824,6 +824,62 @@ def cmd_sync(args):
 
 
 # ============================================================================
+# COMMAND: CALC
+# ============================================================================
+
+def cmd_calc(args):
+    """Calculate total time spent on a particular task or keyword."""
+    if not args:
+        print("❌ Usage: tt calc <keyword>")
+        print("    Example: tt calc \"bluedot\"")
+        return
+
+    keyword = ' '.join(args).lower()
+    
+    import glob
+    log_files = glob.glob("*.log")
+    
+    if not log_files:
+        print("❌ No log files found in the current directory.")
+        return
+
+    entries = []
+    for filename in sorted(log_files):
+        with open(filename, 'r') as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                
+                parts = line.split()
+                if len(parts) >= 5:
+                    entry_date = parts[0]
+                    start_time = parts[1]
+                    end_time = parts[2]
+                    category = parts[3].strip()
+                    description = ' '.join(parts[4:])
+                    
+                    if keyword in description.lower() or keyword in category.lower():
+                        hours, minutes = calculate_duration(start_time, end_time)
+                        total_minutes = hours * 60 + minutes
+                        entries.append({
+                            'date': entry_date,
+                            'start': start_time,
+                            'end': end_time,
+                            'category': category,
+                            'description': description,
+                            'minutes': total_minutes
+                        })
+                        
+    if not entries:
+        print(f"❌ No entries found matching '{keyword}'")
+        return
+        
+    title = f"TOTAL TIME FOR: '{keyword}'"
+    generate_summary_report(entries, title)
+
+
+# ============================================================================
 # COMMAND: HELP
 # ============================================================================
 
@@ -847,6 +903,7 @@ ANALYSIS:
   summary [date]                  Show daily summary (default: today)
   week [date]                     Show weekly summary (default: this week)
   month [date]                    Show monthly summary (default: this month)
+  calc <keyword>                  Calculate total time for a task/keyword
 
 VERSION CONTROL:
   sync                            Git add, commit, and push
@@ -862,6 +919,7 @@ EXAMPLES:
   tt summary 2025-11-26
   tt week
   tt month 2025-12-15
+  tt calc bluedot
   tt sync
 
 COMMON CATEGORIES:
@@ -893,6 +951,7 @@ def main():
         'summary': cmd_summary,
         'week': cmd_week,
         'month': cmd_month,
+        'calc': cmd_calc,
         'sync': cmd_sync,
         'help': cmd_help
     }

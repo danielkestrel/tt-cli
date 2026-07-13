@@ -141,6 +141,11 @@ Monthly summary:
 tt month
 ```
 
+Calculate total time for a task/course irrespective of dates:
+```bash
+tt calc <keyword>
+```
+
 ---
 
 ### **SYNC WITH GIT**
